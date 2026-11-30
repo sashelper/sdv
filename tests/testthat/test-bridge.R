@@ -111,6 +111,30 @@ test_that("sdv_connect() says hello, lists the global environment and keeps it c
   expect_true(pump(function() identical(viewer$last("r.pong")$requestId, "p1")))
 })
 
+test_that("objects that come and go without a console command are noticed", {
+  skip_if_no_bridge()
+  viewer <- local_viewer()
+  withr::local_options(sdv.watch_seconds = 0.1)
+  local_global("sdv_bridge_kept_", 1:3)
+  sdv_connect(port = viewer$port, quiet = TRUE)
+  expect_true(pump(function() "r.inventory" %in% viewer$types()))
+  listed <- function() {
+    vapply(viewer$last("r.inventory")$objects, function(o) o$name, character(1))
+  }
+  expect_true("sdv_bridge_kept_" %in% listed())
+
+  # As the broom of the Environment pane does: no task callback runs.
+  rm("sdv_bridge_kept_", envir = globalenv())
+  expect_true(pump(function() !("sdv_bridge_kept_" %in% listed())))
+  assign("sdv_bridge_kept_", 4:6, envir = globalenv())
+  expect_true(pump(function() "sdv_bridge_kept_" %in% listed()))
+
+  # Nothing new, nothing sent.
+  n <- length(viewer$received)
+  later::run_now(0.4)
+  expect_identical(length(viewer$received), n)
+})
+
 test_that("the viewer's object requests are answered with a written file", {
   skip_if_no_bridge()
   viewer <- local_viewer()

@@ -158,6 +158,7 @@ converted first:
 | `sdv.list_max_rows` | Maximum number of rows when a list is shown as a tree |
 | `sdv.port`, `sdv.token` | StatDataViewer's RStudio port (53211) and token for `sdv_connect()` |
 | `sdv.inventory_max` | Most objects listed in the viewer's tree (5000) |
+| `sdv.watch_seconds` | How often the names in the global environment are checked for objects added or removed without a console command (2; 0 turns it off) |
 | `sdv.open_timeout` | Seconds to wait for the viewer to acknowledge a sent object before falling back to `open` (2) |
 
 ## How it works

@@ -1,3 +1,10 @@
+# sdv 0.3.2
+
+* The viewer's list follows objects that come and go without a console
+  command: the broom of RStudio's Environment pane, Import Dataset, a restored
+  workspace. While connected, the names in the global environment are checked
+  every two seconds (`options(sdv.watch_seconds = )`; 0 turns it off).
+
 # sdv 0.3.1
 
 * The path `sdv_view()` returns is the one handed to the viewer: on Windows it

@@ -19,6 +19,8 @@
 .sdv_bridge$session_id <- NULL
 .sdv_bridge$seq <- 0L
 .sdv_bridge$last_digest <- NULL
+.sdv_bridge$last_names <- NULL   # the names in the last inventory sent
+.sdv_bridge$watching <- FALSE
 .sdv_bridge$acks <- character()
 .sdv_bridge$delay <- 5
 .sdv_bridge$quiet <- FALSE
@@ -218,6 +220,7 @@ sdv_bridge_dispatch <- function(text) {
     }
     sdv_bridge_install_callback()
     sdv_bridge_push_inventory(force = TRUE)
+    sdv_bridge_watch()
   } else if (type == "viewer.object.open") {
     sdv_bridge_answer_open(msg$requestId %||% "", msg$name %||% "")
   } else if (type == "viewer.inventory.request") {
@@ -271,6 +274,36 @@ sdv_bridge_install_callback <- function() {
 sdv_bridge_remove_callback <- function() {
   if ("sdv_bridge" %in% getTaskCallbackNames()) removeTaskCallback("sdv_bridge")
   .sdv_bridge$last_digest <- NULL
+  .sdv_bridge$last_names <- NULL
+  invisible()
+}
+
+# Objects come and go without a console command too: the broom of RStudio's
+# Environment pane, Import Dataset, a restored workspace. No task callback
+# runs for those, so while connected the names in the global environment are
+# compared with the ones last sent every few seconds (options(sdv.watch_seconds),
+# 2 by default; 0 turns it off) and a difference sends the inventory. Only
+# the names are read here: a changed value is still left to the callback.
+sdv_bridge_watch <- function() {
+  if (isTRUE(.sdv_bridge$watching)) return(invisible())
+  every <- suppressWarnings(as.numeric(getOption("sdv.watch_seconds", 2)))
+  if (length(every) != 1L || is.na(every) || every <= 0) return(invisible())
+  .sdv_bridge$watching <- TRUE
+  tick <- function() {
+    if (!isTRUE(.sdv_bridge$wanted) || !sdv_connected()) {
+      # A new connection starts a new watch.
+      .sdv_bridge$watching <- FALSE
+      return(invisible())
+    }
+    tryCatch({
+      if (!identical(sort(ls(globalenv(), all.names = FALSE)), .sdv_bridge$last_names)) {
+        sdv_bridge_push_inventory()
+      }
+    }, error = function(e) NULL)
+    later::later(tick, every)
+    invisible()
+  }
+  later::later(tick, every)
   invisible()
 }
 
@@ -279,6 +312,7 @@ sdv_bridge_push_inventory <- function(force = FALSE) {
   if (!sdv_connected()) return(invisible(FALSE))
   max_objects <- getOption("sdv.inventory_max", 5000L)
   recs <- sdv_env_records(globalenv())
+  .sdv_bridge$last_names <- vapply(recs, function(r) r$name, character(1))
   truncated <- length(recs) > max_objects
   if (truncated) recs <- recs[seq_len(max_objects)]
   digest <- paste(vapply(recs, function(r) {
